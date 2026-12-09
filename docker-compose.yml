@@ -126,8 +126,9 @@ services:
       LOKI_URL: http://loki:3100
     volumes:
       - cowrie-log:/var/log/cowrie:ro
+      - webtrap-log:/var/log/webtrap:ro
       - geoip-data:/etc/geoip:ro
-    mem_limit: 64m
+    mem_limit: 128m
     networks:
       - internal
 
