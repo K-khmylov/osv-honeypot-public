@@ -162,7 +162,7 @@ sequenceDiagram
 | `grafana` | Docker kontajner, image `grafana/grafana-oss` | dashboard s mapou útokov a štatistikami |
 | `geoipupdate` | Docker kontajner, image `maxmind/geoipupdate` | sťahuje a aktualizuje databázu GeoLite |
 | `crowdsec` | Docker kontajner, image `crowdsecurity/crowdsec` | vyhodnocuje logy Cowrie a rozhoduje o blokovaní IP |
-| `bot` | Docker kontajner, vlastný image (Python, priečinok `bot/`) | Telegram bot – číta logy oboch pascí priamo (nie cez Loki); upozornenia (aj na malvér s odkazom na VirusTotal), `/stats`, denný prehľad |
+| `bot` | Docker kontajner, vlastný image (Python, priečinok `bot/`) | Telegram bot číta logy oboch pascí priamo (nie cez Loki). Upozornenia (aj na malvér s odkazom na VirusTotal), `/stats`, denný prehľad |
 | firewall bouncer | priamo na hostiteľovi, balík `crowdsec-firewall-bouncer-iptables` (systemd služba) | prenáša rozhodnutia CrowdSec do iptables |
 | zálohovanie | priamo na hostiteľovi, skript `scripts/backup.sh` a systemd timer | denná záloha dát o 03:00 |
 
@@ -359,7 +359,7 @@ docker compose version
 systemctl is-enabled docker      # enabled
 ```
 
-**Ochrana pred automatickými aktualizáciami.** Ubuntu inštaluje bezpečnostné aktualizácie automaticky (ráno okolo 6:00). Po aktualizácii systémových knižníc (napr. `libc6`) nástroj `needrestart` sám reštartuje služby, ktoré ich používajú – vrátane `containerd`. Docker potom stratí spojenie so svojimi kontajnermi: tie sa javia ako bežiace (`Up`), no v skutočnosti nefungujú. Dve nastavenia tomu zabránia:
+**Ochrana pred automatickými aktualizáciami.** Ubuntu inštaluje bezpečnostné aktualizácie automaticky. Po aktualizácii systémových knižníc (napr. `libc6`) nástroj `needrestart` sám reštartuje služby, ktoré ich používajú, vrátane `containerd`. Docker potom stratí spojenie so svojimi kontajnermi. Dve nastavenia tomu zabránia:
  
 ```bash
 printf '%s\n' '$nrconf{override_rc}{qr(^containerd)} = 0;' '$nrconf{override_rc}{qr(^docker)} = 0;' | sudo tee /etc/needrestart/conf.d/50-osv-docker.conf 
@@ -719,9 +719,9 @@ Archív obsahuje aj `.env` s heslami a tokenmi – uchovávajte ho bezpečne.
 | kontajnery sú `Up`, no nereagujú (bot mlčí, `docker exec` hlási `task … not found`, `docker compose up` hlási `container with given ID already exists`) | Docker stratil spojenie s `containerd`, zvyčajne po automatickej aktualizácii. Riešenie: `sudo reboot` (vyčistí zvyšky starých kontajnerov). Prevencia: nastavenia v kroku 3.4 |
 | `crowdsec` sa reštartuje | `docker compose logs crowdsec \| tail -n 40` |
 | `/stats` dlho odpovedá | bot po štarte načítava logy za 31 dní. Priebeh: `docker compose logs bot \| grep Štatistika`. Ak riadok „Štatistika načítaná…“ nepríde ani po 10 minútach, skontrolovať `docker compose logs bot` a `docker stats --no-stream telegram-bot` (limit pamäte 128 MB) |
-| v logu bota je hneď po štarte `Telegram error: … Temporary failure in name resolution` | sieť (DNS) kontajnera ešte nebola pripravená. Bot správu o štarte skúsi poslať znova; ak je v logu neskôr „Telegram spojenie OK“, všetko funguje |
+| v logu bota je hneď po štarte `Telegram error: … Temporary failure in name resolution` | sieť (DNS) kontajnera ešte nebola pripravená. Bot správu o štarte skúsi poslať znova. Ak je v logu neskôr „Telegram spojenie OK“, všetko funguje |
 | `docker compose up -d --build` skončí chybou `DeadlineExceeded` alebo `failed to list workers` | serveru chýba pamäť na zostavenie image. Pred zostavením dočasne zastaviť najväčšie služby: `docker compose stop loki grafana alloy && docker compose build bot && docker compose up -d`. Ak sa zmenil iba `bot/bot.py`, dá sa nahrať do bežiaceho kontajnera bez zostavenia: `docker cp bot/bot.py telegram-bot:$(docker inspect -f '{{.Config.WorkingDir}}' telegram-bot)/bot.py && docker restart telegram-bot` – zmena vydrží reštart, ale pri ďalšom `docker compose up --build` sa použije súbor z repozitára |
-| bot neposiela správy / `409 Conflict` | s rovnakým tokenom beží iný bot; diagnostika: `docker compose logs bot` |
+| bot neposiela správy / `409 Conflict` | s rovnakým tokenom beží iný bot. Diagnostika: `docker compose logs bot` |
 | panel v Grafane ukazuje chybu „maximum of series“ | príliš veľa rôznych hodnôt v dotaze. *Top príkazy* to rieši normalizáciou (kap. 4), pri inom paneli zvýšiť `max_query_series` v `loki/loki-config.yaml` |
 | tabuľka v Grafane neukazuje najväčšie hodnoty | cache výsledkov Loki vrátila neúplný výsledok. V `loki/loki-config.yaml` je preto cache vypnutá (`query_range: cache_results: false`). Ak sa to stane v staršej inštalácii, pomôže `docker compose restart loki` a obnovenie stránky |
 | vlastná IP sa zmenila / CrowdSec zablokoval administrátora | vytvoriť znova `crowdsec/whitelist.yaml` (3.6), `docker compose restart crowdsec`, `docker exec crowdsec cscli decisions delete --ip <IP>` (cez Azure Serial console, ak SSH nefunguje) |
